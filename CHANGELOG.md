@@ -9,6 +9,7 @@ You can also check [on GitHub](https://github.com/nextcloud/news/releases), the 
 
 ### Added
 - Add a button to open or close the article pane to the header of the article lists.
+- Add an unread articles widget to the Nextcloud dashboard.
 
 ### Changed
 
