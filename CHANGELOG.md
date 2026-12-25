@@ -11,6 +11,8 @@ You can also check [on GitHub](https://github.com/nextcloud/news/releases), the 
 - Return an empty string as the body of items without content in the API again, as before 30.0.0. The `null` returned since then breaks the sync of the Android app.
 
 ### Added
+- Add a mark all as read button to the header of the feed, folder and unread lists.
+- Add a button to show or hide read articles to the header of the feed and folder lists.
 
 ### Changed
 
