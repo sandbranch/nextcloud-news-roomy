@@ -8,6 +8,7 @@ You can also check [on GitHub](https://github.com/nextcloud/news/releases), the 
 ### Fixed
 
 ### Added
+- Add a button to open or close the article pane to the header of the article lists.
 
 ### Changed
 
