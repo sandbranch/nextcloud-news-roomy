@@ -13,6 +13,7 @@ You can also check [on GitHub](https://github.com/nextcloud/news/releases), the 
 
 ### Added
 - Add a mark all as read button to the header of the feed, folder and unread lists.
+- Add a button to open or close the article pane to the header of the article lists.
 
 ### Changed
 

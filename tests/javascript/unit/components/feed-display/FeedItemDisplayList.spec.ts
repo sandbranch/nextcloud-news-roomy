@@ -1,5 +1,6 @@
 import type { Store } from 'vuex'
 
+import axios from '@nextcloud/axios'
 import { mount, shallowMount } from '@vue/test-utils'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
@@ -7,7 +8,7 @@ import Vuex from 'vuex'
 import FeedItemDisplayList from '../../../../../src/components/feed-display/FeedItemDisplayList.vue'
 import FeedItemRow from '../../../../../src/components/feed-display/FeedItemRow.vue'
 import VirtualScroll from '../../../../../src/components/feed-display/VirtualScroll.vue'
-import { FEED_ORDER } from '../../../../../src/enums/index.ts'
+import { FEED_ORDER, SPLIT_MODE } from '../../../../../src/enums/index.ts'
 import { ACTIONS, MUTATIONS } from '../../../../../src/store/index.ts'
 
 describe('FeedItemDisplayList.vue', () => {
@@ -376,6 +377,25 @@ describe('FeedItemDisplayList.vue', () => {
 			await wrapper.setProps({ showMarkRead: true, listCount: 0 })
 			expect(markAllButton(wrapper).exists()).toBe(false)
 		})
+	})
+
+	it('closes the article pane and opens it again where it was', async () => {
+		const post = vi.spyOn(axios, 'post').mockResolvedValue({})
+		const { toggleArticlePane, changeSetting } = FeedItemDisplayList.methods as any
+		const { paneSplitMode } = FeedItemDisplayList.computed as any
+		const list = (splitmode: string) => {
+			const context: any = { $store: { getters: { splitmode }, commit: commitStub }, splitModeOff: splitmode === SPLIT_MODE.OFF, changeSetting }
+			context.paneSplitMode = paneSplitMode.call(context)
+			return context
+		}
+
+		for (const mode of [SPLIT_MODE.HORIZONTAL, SPLIT_MODE.VERTICAL]) {
+			await toggleArticlePane.call(list(mode))
+			expect(commitStub).toHaveBeenLastCalledWith('splitmode', { value: SPLIT_MODE.OFF })
+			await toggleArticlePane.call(list(SPLIT_MODE.OFF))
+			expect(commitStub).toHaveBeenLastCalledWith('splitmode', { value: mode })
+			expect(post).toHaveBeenLastCalledWith(expect.stringContaining('/news/splitmode'), { configValue: mode })
+		}
 	})
 
 	it('should emit "showDetails" when calling showDetails', () => {
