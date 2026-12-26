@@ -25,7 +25,7 @@ import { generateOcsUrl, generateUrl } from '@nextcloud/router'
 import { defineComponent } from 'vue'
 import NcDashboardWidget from '@nextcloud/vue/components/NcDashboardWidget'
 
-export const WIDGET_ID = 'news-unread'
+export const WIDGET_ID = 'news-unread-articles'
 
 const RELOAD_INTERVAL = 5 * 60 * 1000
 
