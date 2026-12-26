@@ -98,7 +98,7 @@ class UnreadItemsWidgetTest extends TestCase
 
     public function testGetId()
     {
-        $this->assertSame('news-unread', $this->class->getId());
+        $this->assertSame('news-unread-articles', $this->class->getId());
     }
 
     public function testGetItems()

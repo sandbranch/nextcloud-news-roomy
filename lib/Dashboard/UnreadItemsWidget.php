@@ -41,7 +41,7 @@ class UnreadItemsWidget implements IAPIWidget, IButtonWidget, IIconWidget, IOpti
 
     public function getId(): string
     {
-        return 'news-unread';
+        return 'news-unread-articles';
     }
 
     public function getTitle(): string
