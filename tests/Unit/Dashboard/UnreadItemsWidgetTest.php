@@ -2,11 +2,7 @@
 
 namespace OCA\News\Dashboard;
 
-use OCA\News\Db\Feed;
-use OCA\News\Db\Item;
-use OCA\News\Db\ListType;
-use OCA\News\Service\FeedServiceV2;
-use OCA\News\Service\ItemServiceV2;
+use OCA\News\Db\ItemMapperV2;
 use OCP\Dashboard\Model\WidgetButton;
 use OCP\IDateTimeFormatter;
 use OCP\IL10N;
@@ -17,14 +13,9 @@ use PHPUnit\Framework\TestCase;
 class UnreadItemsWidgetTest extends TestCase
 {
     /**
-     * @var MockObject|ItemServiceV2
+     * @var MockObject|ItemMapperV2
      */
-    private $itemService;
-
-    /**
-     * @var MockObject|FeedServiceV2
-     */
-    private $feedService;
+    private $itemMapper;
 
     /**
      * @var MockObject|IURLGenerator
@@ -51,20 +42,11 @@ class UnreadItemsWidgetTest extends TestCase
         $this->generator = $this->getMockBuilder(IURLGenerator::class)
             ->disableOriginalConstructor()
             ->getMock();
-        $this->generator->method('linkToRoute')
-            ->willReturnCallback(function (string $route, array $params = []) {
-                if ($route === 'news.favicon.get') {
-                    return '/apps/news/favicon/' . $params['feedUrlHash'];
-                }
-                return '/apps/news/';
-            });
-        $this->generator->method('getAbsoluteURL')
-            ->willReturnCallback(fn (string $url) => 'https://cloud.example' . $url);
+        $this->generator->method('linkToRouteAbsolute')
+            ->willReturnCallback(fn (string $route, array $params = []) =>
+                'https://cloud.example/' . $route . '/' . implode('/', $params));
 
-        $this->itemService = $this->getMockBuilder(ItemServiceV2::class)
-            ->disableOriginalConstructor()
-            ->getMock();
-        $this->feedService = $this->getMockBuilder(FeedServiceV2::class)
+        $this->itemMapper = $this->getMockBuilder(ItemMapperV2::class)
             ->disableOriginalConstructor()
             ->getMock();
 
@@ -72,28 +54,19 @@ class UnreadItemsWidgetTest extends TestCase
             $l10n,
             $this->generator,
             $formatter,
-            $this->itemService,
-            $this->feedService
+            $this->itemMapper
         );
     }
 
-    private function item(int $id, int $feedId, string $title): Item
+    private function row(array $values = []): array
     {
-        $item = new Item();
-        $item->setId($id);
-        $item->setFeedId($feedId);
-        $item->setTitle($title);
-        $item->setPubDate(1790000000);
-        return $item;
-    }
-
-    private function feed(int $id, string $title, string $urlHash): Feed
-    {
-        $feed = new Feed();
-        $feed->setId($id);
-        $feed->setTitle($title);
-        $feed->setUrlHash($urlHash);
-        return $feed;
+        return $values + [
+            'id' => '12',
+            'title' => 'Newest',
+            'pub_date' => '1790000000',
+            'feed_title' => 'Swedroid',
+            'url_hash' => 'abc',
+        ];
     }
 
     public function testGetId()
@@ -103,14 +76,10 @@ class UnreadItemsWidgetTest extends TestCase
 
     public function testGetItems()
     {
-        $this->itemService->expects($this->once())
-            ->method('findAllWithFilters')
-            ->with('user', ListType::UNREAD, 7, 0, false)
-            ->willReturn([$this->item(12, 1, 'Newest'), $this->item(11, 2, 'Older')]);
-        $this->feedService->expects($this->once())
-            ->method('findAllForUser')
-            ->with('user')
-            ->willReturn([$this->feed(1, 'Swedroid', 'abc'), $this->feed(2, 'SweClockers', 'def')]);
+        $this->itemMapper->expects($this->once())
+            ->method('findUnreadForDashboard')
+            ->with('user', 0, 7)
+            ->willReturn([$this->row(), $this->row(['id' => '11', 'feed_title' => 'SweClockers'])]);
 
         $items = array_map(fn ($item) => $item->jsonSerialize(), $this->class->getItems('user'));
 
@@ -118,8 +87,8 @@ class UnreadItemsWidgetTest extends TestCase
         $this->assertSame([
             'subtitle' => 'Swedroid · 2 hours ago',
             'title' => 'Newest',
-            'link' => 'https://cloud.example/apps/news/item/12',
-            'iconUrl' => 'https://cloud.example/apps/news/favicon/abc',
+            'link' => 'https://cloud.example/news.page.indexview.itemid/12',
+            'iconUrl' => 'https://cloud.example/news.favicon.get/abc',
             'overlayIconUrl' => '',
             'sinceId' => '12',
         ], $items[0]);
@@ -128,27 +97,23 @@ class UnreadItemsWidgetTest extends TestCase
 
     public function testGetItemsSince()
     {
-        $this->itemService->method('findAllWithFilters')
-            ->willReturn([$this->item(12, 1, 'Newest'), $this->item(11, 1, 'Older')]);
-        $this->feedService->method('findAllForUser')
-            ->willReturn([$this->feed(1, 'Swedroid', 'abc')]);
+        $this->itemMapper->expects($this->once())
+            ->method('findUnreadForDashboard')
+            ->with('user', 11, 3)
+            ->willReturn([]);
 
-        $items = $this->class->getItems('user', '11');
-
-        $this->assertCount(1, $items);
-        $this->assertSame('Newest', array_values($items)[0]->getTitle());
+        $this->assertSame([], $this->class->getItems('user', '11', 3));
     }
 
-    public function testGetItemsWithoutFeed()
+    public function testGetItemsWithMissingValues()
     {
-        $this->itemService->method('findAllWithFilters')
-            ->willReturn([$this->item(12, 3, 'Orphan')]);
-        $this->feedService->method('findAllForUser')->willReturn([]);
+        $this->itemMapper->method('findUnreadForDashboard')
+            ->willReturn([$this->row(['title' => ' ', 'feed_title' => null, 'pub_date' => null])]);
 
         $item = $this->class->getItems('user')[0]->jsonSerialize();
 
-        $this->assertSame('2 hours ago', $item['subtitle']);
-        $this->assertSame('', $item['iconUrl']);
+        $this->assertSame('Untitled article', $item['title']);
+        $this->assertSame('', $item['subtitle']);
     }
 
     public function testGetWidgetButtons()
@@ -157,6 +122,6 @@ class UnreadItemsWidgetTest extends TestCase
 
         $this->assertCount(1, $buttons);
         $this->assertSame(WidgetButton::TYPE_MORE, $buttons[0]->getType());
-        $this->assertSame('/apps/news/unread', $buttons[0]->getLink());
+        $this->assertSame('https://cloud.example/news.page.indexview.unread/', $buttons[0]->getLink());
     }
 }

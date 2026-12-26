@@ -4,10 +4,7 @@ declare(strict_types=1);
 namespace OCA\News\Dashboard;
 
 use OCA\News\AppInfo\Application;
-use OCA\News\Db\Feed;
-use OCA\News\Db\ListType;
-use OCA\News\Service\FeedServiceV2;
-use OCA\News\Service\ItemServiceV2;
+use OCA\News\Db\ItemMapperV2;
 use OCP\Dashboard\IAPIWidget;
 use OCP\Dashboard\IButtonWidget;
 use OCP\Dashboard\IIconWidget;
@@ -34,8 +31,7 @@ class UnreadItemsWidget implements IAPIWidget, IButtonWidget, IIconWidget, IOpti
         private readonly IL10N $l10n,
         private readonly IURLGenerator $urlGenerator,
         private readonly IDateTimeFormatter $dateTimeFormatter,
-        private readonly ItemServiceV2 $itemService,
-        private readonly FeedServiceV2 $feedService,
+        private readonly ItemMapperV2 $itemMapper,
     ) {
     }
 
@@ -68,7 +64,7 @@ class UnreadItemsWidget implements IAPIWidget, IButtonWidget, IIconWidget, IOpti
 
     public function getUrl(): ?string
     {
-        return $this->urlGenerator->linkToRoute('news.page.index');
+        return $this->urlGenerator->linkToRouteAbsolute('news.page.indexview.unread');
     }
 
     public function load(): void
@@ -89,7 +85,7 @@ class UnreadItemsWidget implements IAPIWidget, IButtonWidget, IIconWidget, IOpti
         return [
             new WidgetButton(
                 WidgetButton::TYPE_MORE,
-                $this->urlGenerator->linkToRoute('news.page.index') . 'unread',
+                $this->urlGenerator->linkToRouteAbsolute('news.page.indexview.unread'),
                 $this->l10n->t('Show all unread articles')
             ),
         ];
@@ -100,48 +96,36 @@ class UnreadItemsWidget implements IAPIWidget, IButtonWidget, IIconWidget, IOpti
      */
     public function getItems(string $userId, ?string $since = null, int $limit = 7): array
     {
-        $items = $this->itemService->findAllWithFilters($userId, ListType::UNREAD, $limit, 0, false);
-        if ($since !== null) {
-            $items = array_values(array_filter($items, fn ($item) => $item->getId() > (int) $since));
-        }
-
-        $feeds = [];
-        foreach ($this->feedService->findAllForUser($userId) as $feed) {
-            $feeds[$feed->getId()] = $feed;
-        }
-
-        $base = $this->urlGenerator->linkToRoute('news.page.index');
         $widgetItems = [];
-        foreach ($items as $item) {
-            $feed = $feeds[$item->getFeedId()] ?? null;
+        foreach ($this->itemMapper->findUnreadForDashboard($userId, (int) $since, $limit) as $row) {
+            $title = trim((string) $row['title']);
             $widgetItems[] = new WidgetItem(
-                $item->getTitle() ?? '',
-                $this->subtitle($feed, $item->getPubDate()),
-                $this->urlGenerator->getAbsoluteURL($base . 'item/' . $item->getId()),
-                $feed === null ? '' : $this->feedIconUrl($feed),
-                (string) $item->getId()
+                $title !== '' ? $title : $this->l10n->t('Untitled article'),
+                $this->subtitle(trim((string) $row['feed_title']), (int) $row['pub_date']),
+                $this->urlGenerator->linkToRouteAbsolute(
+                    'news.page.indexview.itemid',
+                    ['itemId' => (int) $row['id']]
+                ),
+                $this->urlGenerator->linkToRouteAbsolute(
+                    'news.favicon.get',
+                    ['feedUrlHash' => (string) $row['url_hash']]
+                ),
+                (string) $row['id']
             );
         }
 
         return $widgetItems;
     }
 
-    private function subtitle(?Feed $feed, ?int $pubDate): string
+    private function subtitle(string $feedTitle, int $pubDate): string
     {
         $parts = [];
-        if ($feed !== null && $feed->getTitle() !== null) {
-            $parts[] = $feed->getTitle();
+        if ($feedTitle !== '') {
+            $parts[] = $feedTitle;
         }
-        if ($pubDate !== null) {
+        if ($pubDate > 0) {
             $parts[] = $this->dateTimeFormatter->formatTimeSpan($pubDate);
         }
         return implode(' · ', $parts);
-    }
-
-    private function feedIconUrl(Feed $feed): string
-    {
-        return $this->urlGenerator->getAbsoluteURL(
-            $this->urlGenerator->linkToRoute('news.favicon.get', ['feedUrlHash' => $feed->getUrlHash()])
-        );
     }
 }
